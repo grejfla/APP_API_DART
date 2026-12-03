@@ -391,26 +391,31 @@ Future<void> atenderClientes(HttpRequest requisicao) async {
 // ESTOQUE
 // ---------------------------------------------------------------------------
 
-Future<Map<String, String>?> lerEstoque(HttpRequest requisicao) async {
+Future<Map<String, dynamic>?> lerEstoque(HttpRequest requisicao) async {
   final texto = await utf8.decoder.bind(requisicao).join();
   final dados = jsonDecode(texto);
-  if (dados is! Map ||
-      dados['marcaCarro'] is! String ||
-      dados['quantidadeEstoque'] is! int) {
-    return null;
-  }
-  final marcaCarro = (dados['marcaCarro'] as String).trim();
-  final quantidadeEstoque = (dados['quantidadeEstoque'] as int);
-  if (marcaCarro.isEmpty || quantidadeEstoque) return null;
-  return {
-    'marcaCarro': marcaCarro,
-    'quantidadeEstoque': quantidadeEstoque,
-  };
+if (dados is! Map ||
+    dados['marcaCarro'] is! String ||
+    dados['quantidadeEstoque'] is! int) {
+  return null;
+}
+
+final marcaCarro = (dados['marcaCarro'] as String).trim();
+final quantidadeEstoque = dados['quantidadeEstoque'] as int;
+
+if (marcaCarro.isEmpty || quantidadeEstoque <= 0) {
+  return null;
+}
+
+return {
+  'marcaCarro': marcaCarro,
+  'quantidadeEstoque': quantidadeEstoque,
+};
 }
 
 Future<void> atenderEstoque(HttpRequest requisicao) async {
   final metodo = requisicao.method;
-  // Ignora segmentos vazios (trata /cliente/ igual a /cliente).
+// Ignora segmentos vazios (trata /estoque/ igual a /estoque).
   final partes =
       requisicao.uri.pathSegments.where((s) => s.isNotEmpty).toList();
   MySQLConnection? conexao;
@@ -441,7 +446,7 @@ Future<void> atenderEstoque(HttpRequest requisicao) async {
       }
     }
 
-    Map<String, String>? estoque;
+    Map<String, dynamic>? estoque;
     if (metodo == 'POST' || metodo == 'PUT') {
       estoque = await lerEstoque(requisicao);
       if (estoque == null) {
@@ -481,7 +486,7 @@ Future<void> atenderEstoque(HttpRequest requisicao) async {
 
       if (resultado.rows.isEmpty) {
         await responder(
-            requisicao.response, 404, {'erro': 'Carro nao encontrado.'});
+            requisicao.response, 404, {'erro':'Estoque nao encontrado.'});
         return;
       }
 
@@ -509,9 +514,12 @@ Future<void> atenderEstoque(HttpRequest requisicao) async {
       final resultadoId =
           await conexao.execute('SELECT LAST_INSERT_ID() AS id');
       final novoId = int.tryParse(resultadoId.rows.first.colByName('id') ?? '');
-      await responder(
-          requisicao.response, 201, {'idEstoque': novoId, ...cliente});
-      return;
+    await responder(
+    requisicao.response,
+    201,
+    {'idEstoque': novoId, ...estoque!},
+    );
+    return;
     }
 
     // Confere se o cliente existe antes de alterar ou excluir.
@@ -521,7 +529,7 @@ Future<void> atenderEstoque(HttpRequest requisicao) async {
     );
     if (existente.rows.isEmpty) {
       await responder(
-          requisicao.response, 404, {'erro': 'Carro nao encontrado.'});
+          requisicao.response, 404, {'erro': 'Estoque nao encontrado.'});
       return;
     }
 
@@ -536,12 +544,12 @@ Future<void> atenderEstoque(HttpRequest requisicao) async {
           'id': id,
         },
       );
-      await responder(requisicao.response, 200, {
-        'mensagem': 'Estoque atualizado.',
-        'idEstoque': id,
-        ...cliente,
-      });
-      return;
+    await responder(requisicao.response, 200, {
+    'mensagem': 'Estoque atualizado.',
+    'idEstoque': id,
+    ...estoque!,
+    });
+    return;
     }
 
     if (metodo == 'DELETE') {
@@ -550,7 +558,7 @@ Future<void> atenderEstoque(HttpRequest requisicao) async {
         {'id': id},
       );
       await responder(
-          requisicao.response, 200, {'mensagem': 'Carro excluido.'});
+          requisicao.response, 200, {'mensagem': 'Estoque excluido.'});
       return;
     }
   } on FormatException {
@@ -594,8 +602,8 @@ Future<void> main() async {
     }
 
     // ROTA DE ESTOQUE
-    if (partes.isNotEmpty && partes.first == 'estoque') {
-      await atender(requisicao);
+    else if (partes.isNotEmpty && partes.first == 'estoque') {
+    await atenderEstoque(requisicao);
     }
 
     // ROTA NAO ENCONTRADA
